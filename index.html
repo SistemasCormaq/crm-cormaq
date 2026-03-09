@@ -1,0 +1,1336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CRM Ventas - Google Sheets Backend</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5.0.0/index.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .sidebar { transition: transform 0.3s ease; }
+        .sidebar-hidden { transform: translateX(-100%); }
+        .card { transition: all 0.3s ease; }
+        .card:hover { transform: translateY(-2px); box-shadow: 0 10px 40px rgba(0,0,0,0.1); }
+        .status-badge { padding: 4px 12px; border-radius: 9999px; font-size: 12px; font-weight: 600; }
+        .status-abierta { background: #dbeafe; color: #1e40af; }
+        .status-ganada { background: #dcfce7; color: #166534; }
+        .status-perdida { background: #fee2e2; color: #991b1b; }
+        .status-cancelada { background: #f3f4f6; color: #374151; }
+        .status-pausada { background: #fef3c7; color: #92400e; }
+        .priority-fria { background: #e0f2fe; color: #075985; }
+        .priority-tibia { background: #fef3c7; color: #92400e; }
+        .priority-caliente { background: #fee2e2; color: #991b1b; }
+        .modal-overlay { background: rgba(0,0,0,0.5); }
+        .toast { animation: slideIn 0.3s ease; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <!-- Login Screen -->
+    <div id="loginScreen" class="fixed inset-0 bg-gradient-to-br from-blue-600 to-purple-700 flex items-center justify-center z-50">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full mx-4">
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                    <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-bold text-gray-900">CRM Ventas</h1>
+                <p class="text-gray-500 mt-2">Gestión de prospectos y cotizaciones</p>
+            </div>
+            <button id="googleSignIn" class="w-full bg-white border-2 border-gray-300 rounded-xl py-3 px-4 flex items-center justify-center gap-3 hover:bg-gray-50 transition-colors">
+                <svg class="w-5 h-5" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                </svg>
+                <span class="font-medium text-gray-700">Iniciar con Google</span>
+            </button>
+            <div class="mt-6 text-center">
+                <p class="text-xs text-gray-400">Acceso exclusivo para usuarios autorizados</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="mainApp" class="hidden min-h-screen">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="sidebar sidebar-hidden fixed left-0 top-0 h-full w-64 bg-white shadow-xl z-40 lg:translate-x-0">
+            <div class="p-6 border-b">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-gray-900">CRM Ventas</h2>
+                        <p id="userEmail" class="text-xs text-gray-500">usuario@email.com</p>
+                    </div>
+                </div>
+            </div>
+            <nav class="p-4 space-y-2">
+                <button onclick="showSection('dashboard')" class="nav-btn w-full text-left px-4 py-3 rounded-xl hover:bg-blue-50 text-gray-700 hover:text-blue-600 transition-colors flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                    Dashboard
+                </button>
+                <button onclick="showSection('empresas')" class="nav-btn w-full text-left px-4 py-3 rounded-xl hover:bg-blue-50 text-gray-700 hover:text-blue-600 transition-colors flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                    Empresas
+                </button>
+                <button onclick="showSection('contactos')" class="nav-btn w-full text-left px-4 py-3 rounded-xl hover:bg-blue-50 text-gray-700 hover:text-blue-600 transition-colors flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                    Contactos
+                </button>
+                <button onclick="showSection('cotizaciones')" class="nav-btn w-full text-left px-4 py-3 rounded-xl hover:bg-blue-50 text-gray-700 hover:text-blue-600 transition-colors flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    Cotizaciones
+                </button>
+                <button onclick="showSection('actividades')" class="nav-btn w-full text-left px-4 py-3 rounded-xl hover:bg-blue-50 text-gray-700 hover:text-blue-600 transition-colors flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    Actividades
+                </button>
+                <button onclick="showSection('auditoria')" class="nav-btn w-full text-left px-4 py-3 rounded-xl hover:bg-blue-50 text-gray-700 hover:text-blue-600 transition-colors flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                    Auditoría
+                </button>
+            </nav>
+            <div class="absolute bottom-0 left-0 right-0 p-4 border-t">
+                <button onclick="logout()" class="w-full px-4 py-3 rounded-xl hover:bg-red-50 text-red-600 transition-colors flex items-center gap-3">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                    Cerrar Sesión
+                </button>
+            </div>
+        </aside>
+
+        <!-- Mobile Header -->
+        <header class="lg:hidden fixed top-0 left-0 right-0 bg-white shadow-md z-30 px-4 py-3 flex items-center justify-between">
+            <button onclick="toggleSidebar()" class="p-2 hover:bg-gray-100 rounded-lg">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <h1 class="font-bold text-gray-900">CRM Ventas</h1>
+            <div class="w-10"></div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="lg:ml-64 pt-16 lg:pt-0 min-h-screen">
+            <!-- Dashboard Section -->
+            <section id="dashboard" class="section p-6">
+                <h2 class="text-2xl font-bold text-gray-900 mb-6">Dashboard</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+                    <div class="card bg-white rounded-2xl p-6 shadow-sm">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
+                                <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                            </div>
+                            <span class="text-2xl font-bold text-gray-900" id="totalEmpresas">0</span>
+                        </div>
+                        <p class="text-gray-500 text-sm">Total Empresas</p>
+                    </div>
+                    <div class="card bg-white rounded-2xl p-6 shadow-sm">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
+                                <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+                            </div>
+                            <span class="text-2xl font-bold text-gray-900" id="totalContactos">0</span>
+                        </div>
+                        <p class="text-gray-500 text-sm">Total Contactos</p>
+                    </div>
+                    <div class="card bg-white rounded-2xl p-6 shadow-sm">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center">
+                                <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            </div>
+                            <span class="text-2xl font-bold text-gray-900" id="totalCotizaciones">0</span>
+                        </div>
+                        <p class="text-gray-500 text-sm">Total Cotizaciones</p>
+                    </div>
+                    <div class="card bg-white rounded-2xl p-6 shadow-sm">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center">
+                                <svg class="w-6 h-6 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            </div>
+                            <span class="text-2xl font-bold text-gray-900" id="totalVentas">$0</span>
+                        </div>
+                        <p class="text-gray-500 text-sm">Ventas Ganadas</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="card bg-white rounded-2xl p-6 shadow-sm">
+                        <h3 class="font-bold text-gray-900 mb-4">Cotizaciones por Estado</h3>
+                        <canvas id="statusChart" height="200"></canvas>
+                    </div>
+                    <div class="card bg-white rounded-2xl p-6 shadow-sm">
+                        <h3 class="font-bold text-gray-900 mb-4">Próximas Actividades</h3>
+                        <div id="actividadesList" class="space-y-3"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Empresas Section -->
+            <section id="empresas" class="section hidden p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-2xl font-bold text-gray-900">Empresas</h2>
+                    <button onclick="openModal('empresaModal')" class="bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        Nueva Empresa
+                    </button>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+                    <div class="p-4 border-b flex gap-4">
+                        <input type="text" id="searchEmpresas" placeholder="Buscar empresa..." class="flex-1 px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onkeyup="filterEmpresas()">
+                        <select id="filterEstado" class="px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onchange="filterEmpresas()">
+                            <option value="">Todos los estados</option>
+                            <option value="Activo">Activo</option>
+                            <option value="Inactivo">Inactivo</option>
+                        </select>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Empresa</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Rubro</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Ciudad</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Asesor</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="empresasTable" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Contactos Section -->
+            <section id="contactos" class="section hidden p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-2xl font-bold text-gray-900">Contactos</h2>
+                    <button onclick="openModal('contactoModal')" class="bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        Nuevo Contacto
+                    </button>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+                    <div class="p-4 border-b flex gap-4">
+                        <input type="text" id="searchContactos" placeholder="Buscar contacto..." class="flex-1 px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onkeyup="filterContactos()">
+                        <select id="filterAsesor" class="px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onchange="filterContactos()">
+                            <option value="">Todos los asesores</option>
+                        </select>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Nombre</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Cargo</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Empresa</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Teléfono</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Email</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="contactosTable" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Cotizaciones Section -->
+            <section id="cotizaciones" class="section hidden p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-2xl font-bold text-gray-900">Cotizaciones</h2>
+                    <button onclick="openModal('cotizacionModal')" class="bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        Nueva Cotización
+                    </button>
+                </div>
+                <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+                    <div class="p-4 border-b flex gap-4 flex-wrap">
+                        <input type="text" id="searchCotizaciones" placeholder="Buscar cotización..." class="flex-1 min-w-[200px] px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onkeyup="filterCotizaciones()">
+                        <select id="filterEstadoCot" class="px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onchange="filterCotizaciones()">
+                            <option value="">Todos los estados</option>
+                            <option value="Abierta">Abierta</option>
+                            <option value="Ganada">Ganada</option>
+                            <option value="Perdida">Perdida</option>
+                            <option value="Cancelada">Cancelada</option>
+                            <option value="Pausada">Pausada</option>
+                        </select>
+                        <select id="filterPrioridad" class="px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onchange="filterCotizaciones()">
+                            <option value="">Todas las prioridades</option>
+                            <option value="Fría">Fría</option>
+                            <option value="Tibia">Tibia</option>
+                            <option value="Caliente">Caliente</option>
+                        </select>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Fecha</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Cliente</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">COT</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Descripción</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Valor</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Estado</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Prioridad</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cotizacionesTable" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Actividades Section -->
+            <section id="actividades" class="section hidden p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h2 class="text-2xl font-bold text-gray-900">Actividades</h2>
+                    <button onclick="openModal('actividadModal')" class="bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-700 transition-colors flex items-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        Nueva Actividad
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm p-6">
+                        <div id="calendar"></div>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm p-6">
+                        <h3 class="font-bold text-gray-900 mb-4">Próximas Actividades</h3>
+                        <div id="actividadesUpcoming" class="space-y-3"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Auditoría Section -->
+            <section id="auditoria" class="section hidden p-6">
+                <h2 class="text-2xl font-bold text-gray-900 mb-6">Registro de Cambios</h2>
+                <div class="bg-white rounded-2xl shadow-sm overflow-hidden">
+                    <div class="p-4 border-b flex gap-4">
+                        <input type="text" id="searchAuditoria" placeholder="Buscar en auditoría..." class="flex-1 px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onkeyup="filterAuditoria()">
+                        <select id="filterUsuario" class="px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" onchange="filterAuditoria()">
+                            <option value="">Todos los usuarios</option>
+                        </select>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Fecha</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Usuario</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Hoja</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Campo</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Anterior</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Nuevo</th>
+                                    <th class="text-left py-3 px-4 font-semibold text-gray-700">Motivo</th>
+                                </tr>
+                            </thead>
+                            <tbody id="auditoriaTable" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <!-- Empresa Modal -->
+    <div id="empresaModal" class="modal-overlay fixed inset-0 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-bold text-gray-900" id="empresaModalTitle">Nueva Empresa</h3>
+                <button onclick="closeModal('empresaModal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <form id="empresaForm" class="space-y-4">
+                <input type="hidden" id="empresaId">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Nombre Empresa *</label>
+                    <input type="text" id="empresaNombre" required class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Rubro</label>
+                    <input type="text" id="empresaRubro" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Dirección</label>
+                    <input type="text" id="empresaDireccion" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Ciudad</label>
+                        <input type="text" id="empresaCiudad" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Estado</label>
+                        <select id="empresaEstado" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="Activo">Activo</option>
+                            <option value="Inactivo">Inactivo</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                    <input type="email" id="empresaEmail" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Teléfono</label>
+                    <input type="text" id="empresaTelefono" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Asesor Comercial</label>
+                    <select id="empresaAsesor" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="HUGO">Hugo Jordán</option>
+                        <option value="Mariely">Mariely Álvarez</option>
+                        <option value="MEM">Mario Mendoza</option>
+                        <option value="Matías">Matías Mendoza</option>
+                        <option value="Evelyn Osinaga">Evelyn Osinaga</option>
+                    </select>
+                </div>
+                <div class="flex gap-3 pt-4">
+                    <button type="button" onclick="closeModal('empresaModal')" class="flex-1 px-4 py-2 border rounded-xl hover:bg-gray-50 transition-colors">Cancelar</button>
+                    <button type="submit" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Contacto Modal -->
+    <div id="contactoModal" class="modal-overlay fixed inset-0 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-bold text-gray-900" id="contactoModalTitle">Nuevo Contacto</h3>
+                <button onclick="closeModal('contactoModal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <form id="contactoForm" class="space-y-4">
+                <input type="hidden" id="contactoId">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Nombre Completo *</label>
+                    <input type="text" id="contactoNombre" required class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Cargo</label>
+                    <input type="text" id="contactoCargo" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Empresa *</label>
+                    <select id="contactoEmpresa" required class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                    <input type="email" id="contactoEmail" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="grid grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Teléfono 1</label>
+                        <input type="text" id="contactoTelf1" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Teléfono 2</label>
+                        <input type="text" id="contactoTelf2" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Teléfono 3</label>
+                        <input type="text" id="contactoTelf3" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Asesor Comercial</label>
+                    <select id="contactoAsesor" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="HUGO">Hugo Jordán</option>
+                        <option value="Mariely">Mariely Álvarez</option>
+                        <option value="MEM">Mario Mendoza</option>
+                        <option value="Matías">Matías Mendoza</option>
+                        <option value="Evelyn Osinaga">Evelyn Osinaga</option>
+                    </select>
+                </div>
+                <div class="flex gap-3 pt-4">
+                    <button type="button" onclick="closeModal('contactoModal')" class="flex-1 px-4 py-2 border rounded-xl hover:bg-gray-50 transition-colors">Cancelar</button>
+                    <button type="submit" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Cotización Modal -->
+    <div id="cotizacionModal" class="modal-overlay fixed inset-0 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-bold text-gray-900" id="cotizacionModalTitle">Nueva Cotización</h3>
+                <button onclick="closeModal('cotizacionModal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <form id="cotizacionForm" class="space-y-4">
+                <input type="hidden" id="cotizacionId">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Fecha *</label>
+                        <input type="date" id="cotizacionFecha" required class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">COT #</label>
+                        <input type="text" id="cotizacionCot" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Cliente *</label>
+                    <select id="cotizacionCliente" required class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Descripción *</label>
+                    <textarea id="cotizacionDescripcion" required rows="3" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                </div>
+                <div class="grid grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Marca</label>
+                        <input type="text" id="cotizacionMarca" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Valor Venta *</label>
+                        <input type="number" id="cotizacionValor" required class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Margen</label>
+                        <input type="number" id="cotizacionMargen" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Estado *</label>
+                        <select id="cotizacionEstado" required class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="Abierta">Abierta</option>
+                            <option value="Ganada">Ganada</option>
+                            <option value="Perdida">Perdida</option>
+                            <option value="Cancelada">Cancelada</option>
+                            <option value="Pausada">Pausada</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Prioridad</label>
+                        <select id="cotizacionPrioridad" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="Fría">Fría</option>
+                            <option value="Tibia">Tibia</option>
+                            <option value="Caliente">Caliente</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Origen</label>
+                        <select id="cotizacionOrigen" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="Llamada / Whatsapp de Cormaq">Llamada / Whatsapp de Cormaq</option>
+                            <option value="Llamada / Whatsapp de Cliente">Llamada / Whatsapp de Cliente</option>
+                            <option value="Visita de Cormaq">Visita de Cormaq</option>
+                            <option value="Visita de Cliente">Visita de Cliente</option>
+                            <option value="Feria">Feria</option>
+                            <option value="Email de Cormaq">Email de Cormaq</option>
+                            <option value="Email de Cliente">Email de Cliente</option>
+                            <option value="Redes Sociales">Redes Sociales</option>
+                            <option value="Web">Web</option>
+                            <option value="Cliente recurrente">Cliente recurrente</option>
+                            <option value="Compra directa a fábrica">Compra directa a fábrica</option>
+                            <option value="Referencia otro cliente">Referencia otro cliente</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Vendedor</label>
+                    <select id="cotizacionVendedor" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="Hugo Jordán">Hugo Jordán</option>
+                        <option value="Mariely Álvarez">Mariely Álvarez</option>
+                        <option value="MEM">Mario Mendoza</option>
+                        <option value="Matías Mendoza">Matías Mendoza</option>
+                        <option value="Evelyn Osinaga">Evelyn Osinaga</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Observaciones</label>
+                    <textarea id="cotizacionObservaciones" rows="3" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                </div>
+                <div class="flex gap-3 pt-4">
+                    <button type="button" onclick="closeModal('cotizacionModal')" class="flex-1 px-4 py-2 border rounded-xl hover:bg-gray-50 transition-colors">Cancelar</button>
+                    <button type="submit" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Actividad Modal -->
+    <div id="actividadModal" class="modal-overlay fixed inset-0 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-lg w-full mx-4">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-bold text-gray-900">Nueva Actividad</h3>
+                <button onclick="closeModal('actividadModal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <form id="actividadForm" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Tipo *</label>
+                    <select id="actividadTipo" required class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="Llamada">Llamada</option>
+                        <option value="Reunión">Reunión</option>
+                        <option value="Email">Email</option>
+                        <option value="Visita">Visita</option>
+                        <option value="Tarea">Tarea</option>
+                        <option value="Seguimiento">Seguimiento</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Empresa</label>
+                    <select id="actividadEmpresa" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Contacto</label>
+                    <select id="actividadContacto" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Descripción *</label>
+                    <textarea id="actividadDescripcion" required rows="3" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Fecha Programada *</label>
+                    <input type="datetime-local" id="actividadFecha" required class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="flex gap-3 pt-4">
+                    <button type="button" onclick="closeModal('actividadModal')" class="flex-1 px-4 py-2 border rounded-xl hover:bg-gray-50 transition-colors">Cancelar</button>
+                    <button type="submit" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Change Reason Modal -->
+    <div id="changeReasonModal" class="modal-overlay fixed inset-0 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-md w-full mx-4">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-bold text-gray-900">Motivo del Cambio</h3>
+                <button onclick="closeModal('changeReasonModal')" class="p-2 hover:bg-gray-100 rounded-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <form id="changeReasonForm" class="space-y-4">
+                <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
+                    <p class="text-sm text-yellow-800">
+                        <strong>⚠️ Importante:</strong> Este cambio será registrado en la auditoría. 
+                        Por favor, indique el motivo de la modificación.
+                    </p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Motivo del Cambio *</label>
+                    <textarea id="changeReason" required rows="3" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Ej: Actualización de estado después de reunión con cliente..."></textarea>
+                </div>
+                <div class="flex gap-3 pt-4">
+                    <button type="button" onclick="closeModal('changeReasonModal')" class="flex-1 px-4 py-2 border rounded-xl hover:bg-gray-50 transition-colors">Cancelar</button>
+                    <button type="submit" class="flex-1 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors">Confirmar Cambio</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-4 right-4 hidden toast bg-gray-900 text-white px-6 py-3 rounded-xl shadow-lg z-50"></div>
+
+    <script>
+        // ============================================
+        // CONFIGURACIÓN - CAMBIAR ESTOS VALORES
+        // ============================================
+        const CONFIG = {
+            APPS_SCRIPT_URL: 'TU_URL_DE_APPS_SCRIPT_AQUI',
+            SHEET_ID: 'TU_ID_DE_GOOGLE_SHEET_AQUI'
+        };
+
+        // Estado global
+        let currentUser = null;
+        let currentData = {
+            empresas: [],
+            contactos: [],
+            cotizaciones: [],
+            actividades: [],
+            auditoria: [],
+            vendedores: []
+        };
+        let pendingChange = null;
+        let statusChart = null;
+        let calendar = null;
+
+        // ============================================
+        // AUTENTICACIÓN
+        // ============================================
+        document.getElementById('googleSignIn').addEventListener('click', () => {
+            const email = prompt('Ingrese su email de Google:');
+            if (email && email.includes('@')) {
+                currentUser = { email: email, name: email.split('@')[0] };
+                document.getElementById('loginScreen').classList.add('hidden');
+                document.getElementById('mainApp').classList.remove('hidden');
+                document.getElementById('userEmail').textContent = email;
+                showToast('¡Bienvenido! ' + email);
+                initializeApp();
+            }
+        });
+
+        function logout() {
+            currentUser = null;
+            document.getElementById('mainApp').classList.add('hidden');
+            document.getElementById('loginScreen').classList.remove('hidden');
+            showToast('Sesión cerrada');
+        }
+
+        // ============================================
+        // INICIALIZACIÓN
+        // ============================================
+        async function initializeApp() {
+            showLoading(true);
+            try {
+                await loadData();
+                renderAll();
+                setupCalendar();
+            } catch (error) {
+                console.error('Error loading ', error);
+                showToast('Error cargando datos', 'error');
+            }
+            showLoading(false);
+        }
+
+        async function loadData() {
+            currentData.empresas = generateEmpresas();
+            currentData.contactos = generateContactos();
+            currentData.cotizaciones = generateCotizaciones();
+            currentData.actividades = generateActividades();
+            currentData.auditoria = generateAuditoria();
+            currentData.vendedores = generateVendedores();
+        }
+
+        // ============================================
+        // GENERADORES DE DATOS DE EJEMPLO
+        // ============================================
+        function generateEmpresas() {
+            return [
+                { id: 'EMP001', nombre: 'Vidacorp', rubro: 'Holding', ciudad: 'Santa Cruz', estado: 'Activo', email: 'info@vidacorp.com', telefono: '59176007242', asesor: 'HUGO' },
+                { id: 'EMP002', nombre: 'Silos Montero', rubro: 'Acopio', ciudad: 'Montero', estado: 'Activo', email: 'milton@silosmontero.com', telefono: '59175002619', asesor: 'HUGO' },
+                { id: 'EMP003', nombre: 'Nudelpa', rubro: 'Industria Alimentaria', ciudad: 'Santa Cruz', estado: 'Activo', email: 'info@nudelpa.com', telefono: '59177063810', asesor: 'HUGO' },
+                { id: 'EMP004', nombre: 'Proani', rubro: 'Alimentos', ciudad: 'La Enconada', estado: 'Activo', email: 'eserrano@proanisrl.com', telefono: '59176001945', asesor: 'HUGO' },
+                { id: 'EMP005', nombre: 'Oleum', rubro: 'Agroindustria', ciudad: 'Okinawa', estado: 'Activo', email: 'info@oleum.com', telefono: '59171094991', asesor: 'MEM' }
+            ];
+        }
+
+        function generateContactos() {
+            return [
+                { id: 'CON001', nombre: 'Angelo Machicado', cargo: 'Gerente General', empresaId: 'EMP001', email: 'cmachicado@vidacorp.com.bo', telf1: '59176007242', telf2: '', telf3: '', asesor: 'HUGO' },
+                { id: 'CON002', nombre: 'Milton Villagomez', cargo: 'Propietario', empresaId: 'EMP002', email: 'milton.villagomez@silosmontero.com', telf1: '59175002619', telf2: '', telf3: '', asesor: 'HUGO' },
+                { id: 'CON003', nombre: 'Jorge Nuñez del Prado', cargo: 'Gerente', empresaId: 'EMP003', email: 'info@nudelpa.com', telf1: '59177063810', telf2: '', telf3: '', asesor: 'HUGO' },
+                { id: 'CON004', nombre: 'Eduardo Serrano', cargo: 'Director', empresaId: 'EMP004', email: 'eserrano@proanisrl.com', telf1: '59176001945', telf2: '59177063810', telf3: '', asesor: 'HUGO' },
+                { id: 'CON005', nombre: 'Martín Villena', cargo: 'Gerente', empresaId: 'EMP005', email: 'info@oleum.com', telf1: '59171094991', telf2: '', telf3: '', asesor: 'MEM' }
+            ];
+        }
+
+        function generateCotizaciones() {
+            return [
+                { id: 'COT001', fecha: '2026-02-11', cliente: 'Vidacorp', cot: '202422966-001', descripcion: 'Planta de silo nueva', marca: 'AGI', valor: 1137788, margen: 108090, estado: 'Perdida', prioridad: '', origen: 'Web', vendedor: 'MEM' },
+                { id: 'COT002', fecha: '2026-02-02', cliente: 'Silos Montero', cot: '20250084-001', descripcion: 'Tulha 40 T', marca: 'AGI', valor: 30965, margen: 3004, estado: 'Cancelada', prioridad: '', origen: 'Llamada / Whatsapp de Cliente', vendedor: 'Hugo Jordán' },
+                { id: 'COT003', fecha: '2026-02-10', cliente: 'Proani', cot: '20231655-003', descripcion: '3 silos de 800 T y mecanización', marca: 'AGI', valor: 449715, margen: 58463, estado: 'Abierta', prioridad: 'Caliente', origen: 'Cliente recurrente', vendedor: 'Hugo Jordán' },
+                { id: 'COT004', fecha: '2026-01-27', cliente: 'Oleum', cot: '20253057-004', descripcion: 'Nueva planta con silos galpones', marca: 'AGI', valor: 6668460, margen: 666846, estado: 'Abierta', prioridad: 'Caliente', origen: 'Llamada / Whatsapp de Cormaq', vendedor: 'MEM' },
+                { id: 'COT005', fecha: '2026-01-31', cliente: 'Jhonny Coca', cot: '20251443-009', descripcion: 'Secadora de 60 Tn/H', marca: 'AGI', valor: 99553, margen: 9500, estado: 'Ganada', prioridad: '', origen: 'Feria', vendedor: 'Hugo Jordán' }
+            ];
+        }
+
+        function generateActividades() {
+            const today = new Date();
+            return [
+                { id: 'ACT001', tipo: 'Llamada', empresaId: 'EMP001', contactoId: 'CON001', descripcion: 'Seguimiento cotización planta silos', fecha: new Date(today.getTime() + 86400000).toISOString(), estado: 'Pendiente', creadoPor: currentUser?.email || 'admin@crm.com' },
+                { id: 'ACT002', tipo: 'Reunión', empresaId: 'EMP004', contactoId: 'CON004', descripcion: 'Medición de terreno para silos', fecha: new Date(today.getTime() + 172800000).toISOString(), estado: 'Pendiente', creadoPor: currentUser?.email || 'admin@crm.com' },
+                { id: 'ACT003', tipo: 'Email', empresaId: 'EMP005', contactoId: 'CON005', descripcion: 'Enviar nueva propuesta modificada', fecha: new Date(today.getTime() + 259200000).toISOString(), estado: 'Pendiente', creadoPor: currentUser?.email || 'admin@crm.com' }
+            ];
+        }
+
+        function generateAuditoria() {
+            return [
+                { id: 'AUD001', fecha: '2026-02-18 10:30', usuario: 'hugo@crm.com', hoja: 'COTIZACIONES', campo: 'Estado', anterior: 'Abierta', nuevo: 'Ganada', motivo: 'Cliente firmó contrato después de reunión' },
+                { id: 'AUD002', fecha: '2026-02-17 15:45', usuario: 'mariely@crm.com', hoja: 'CONTACTOS', campo: 'Teléfono', anterior: '59170000000', nuevo: '59176007242', motivo: 'Actualización de contacto después de llamada' },
+                { id: 'AUD003', fecha: '2026-02-16 09:15', usuario: 'mem@crm.com', hoja: 'COTIZACIONES', campo: 'Valor', anterior: '6000000', nuevo: '6668460', motivo: 'Ajuste por modificación de requerimientos' }
+            ];
+        }
+
+        function generateVendedores() {
+            return [
+                { nombre: 'Hugo Jordán', objetivo: 168000, ventas: 541419, margen: 1611761 },
+                { nombre: 'Mariely Álvarez', objetivo: 96000, ventas: 45500, margen: 98038 },
+                { nombre: 'Mario Mendoza', objetivo: 192000, ventas: 0, margen: 1384613 }
+            ];
+        }
+
+        // ============================================
+        // RENDERIZADO
+        // ============================================
+        function renderAll() {
+            renderDashboard();
+            renderEmpresas();
+            renderContactos();
+            renderCotizaciones();
+            renderActividades();
+            renderAuditoria();
+            populateSelects();
+        }
+
+        function renderDashboard() {
+            document.getElementById('totalEmpresas').textContent = currentData.empresas.length;
+            document.getElementById('totalContactos').textContent = currentData.contactos.length;
+            document.getElementById('totalCotizaciones').textContent = currentData.cotizaciones.length;
+            
+            const ventasGanadas = currentData.cotizaciones
+                .filter(c => c.estado === 'Ganada')
+                .reduce((sum, c) => sum + (parseFloat(c.valor) || 0), 0);
+            document.getElementById('totalVentas').textContent = '$' + ventasGanadas.toLocaleString();
+
+            const statusCounts = {};
+            currentData.cotizaciones.forEach(c => {
+                statusCounts[c.estado] = (statusCounts[c.estado] || 0) + 1;
+            });
+
+            const ctx = document.getElementById('statusChart').getContext('2d');
+            if (statusChart) statusChart.destroy();
+            statusChart = new Chart(ctx, {
+                type: 'doughnut',
+                 {
+                    labels: Object.keys(statusCounts),
+                    datasets: [{
+                        data: Object.values(statusCounts),
+                        backgroundColor: ['#3b82f6', '#22c55e', '#ef4444', '#6b7280', '#f59e0b']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            const proximasActividades = currentData.actividades
+                .filter(a => a.estado === 'Pendiente')
+                .sort((a, b) => new Date(a.fecha) - new Date(b.fecha))
+                .slice(0, 5);
+            
+            const actividadesList = document.getElementById('actividadesList');
+            actividadesList.innerHTML = proximasActividades.map(a => `
+                <div class="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+                    <div class="w-2 h-2 bg-blue-600 rounded-full"></div>
+                    <div class="flex-1">
+                        <p class="font-medium text-gray-900">${a.tipo}</p>
+                        <p class="text-sm text-gray-500">${new Date(a.fecha).toLocaleDateString()}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderEmpresas() {
+            const table = document.getElementById('empresasTable');
+            table.innerHTML = currentData.empresas.map(e => `
+                <tr class="hover:bg-gray-50">
+                    <td class="py-3 px-4">
+                        <div class="font-medium text-gray-900">${e.nombre}</div>
+                        <div class="text-sm text-gray-500">${e.email}</div>
+                    </td>
+                    <td class="py-3 px-4 text-gray-700">${e.rubro}</td>
+                    <td class="py-3 px-4 text-gray-700">${e.ciudad}</td>
+                    <td class="py-3 px-4 text-gray-700">${e.asesor}</td>
+                    <td class="py-3 px-4">
+                        <div class="flex gap-2">
+                            <button onclick="editEmpresa('${e.id}')" class="p-2 hover:bg-blue-50 rounded-lg text-blue-600">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                            </button>
+                            <button onclick="deleteEmpresa('${e.id}')" class="p-2 hover:bg-red-50 rounded-lg text-red-600">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderContactos() {
+            const table = document.getElementById('contactosTable');
+            table.innerHTML = currentData.contactos.map(c => {
+                const empresa = currentData.empresas.find(e => e.id === c.empresaId);
+                return `
+                <tr class="hover:bg-gray-50">
+                    <td class="py-3 px-4 font-medium text-gray-900">${c.nombre}</td>
+                    <td class="py-3 px-4 text-gray-700">${c.cargo}</td>
+                    <td class="py-3 px-4 text-gray-700">${empresa?.nombre || '-'}</td>
+                    <td class="py-3 px-4 text-gray-700">${c.telf1}</td>
+                    <td class="py-3 px-4 text-gray-700">${c.email}</td>
+                    <td class="py-3 px-4">
+                        <div class="flex gap-2">
+                            <button onclick="editContacto('${c.id}')" class="p-2 hover:bg-blue-50 rounded-lg text-blue-600">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                            </button>
+                            <button onclick="deleteContacto('${c.id}')" class="p-2 hover:bg-red-50 rounded-lg text-red-600">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `}).join('');
+        }
+
+        function renderCotizaciones() {
+            const table = document.getElementById('cotizacionesTable');
+            table.innerHTML = currentData.cotizaciones.map(c => `
+                <tr class="hover:bg-gray-50">
+                    <td class="py-3 px-4 text-gray-700">${new Date(c.fecha).toLocaleDateString()}</td>
+                    <td class="py-3 px-4 font-medium text-gray-900">${c.cliente}</td>
+                    <td class="py-3 px-4 text-gray-700">${c.cot}</td>
+                    <td class="py-3 px-4 text-gray-700">${c.descripcion}</td>
+                    <td class="py-3 px-4 text-gray-700">$${(c.valor || 0).toLocaleString()}</td>
+                    <td class="py-3 px-4"><span class="status-badge status-${c.estado.toLowerCase()}">${c.estado}</span></td>
+                    <td class="py-3 px-4"><span class="status-badge priority-${c.prioridad?.toLowerCase() || 'fria'}">${c.prioridad || '-'}</span></td>
+                    <td class="py-3 px-4">
+                        <div class="flex gap-2">
+                            <button onclick="editCotizacion('${c.id}')" class="p-2 hover:bg-blue-50 rounded-lg text-blue-600">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                            </button>
+                            <button onclick="deleteCotizacion('${c.id}')" class="p-2 hover:bg-red-50 rounded-lg text-red-600">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderActividades() {
+            const actividadesUpcoming = document.getElementById('actividadesUpcoming');
+            const proximas = currentData.actividades
+                .filter(a => a.estado === 'Pendiente')
+                .sort((a, b) => new Date(a.fecha) - new Date(b.fecha))
+                .slice(0, 10);
+            
+            actividadesUpcoming.innerHTML = proximas.map(a => {
+                const empresa = currentData.empresas.find(e => e.id === a.empresaId);
+                return `
+                <div class="p-3 bg-gray-50 rounded-xl">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-sm font-medium text-blue-600">${a.tipo}</span>
+                        <span class="text-xs text-gray-500">${new Date(a.fecha).toLocaleDateString()}</span>
+                    </div>
+                    <p class="text-sm text-gray-700">${a.descripcion}</p>
+                    <p class="text-xs text-gray-500 mt-1">${empresa?.nombre || '-'}</p>
+                </div>
+            `}).join('');
+        }
+
+        function renderAuditoria() {
+            const table = document.getElementById('auditoriaTable');
+            table.innerHTML = currentData.auditoria.map(a => `
+                <tr class="hover:bg-gray-50">
+                    <td class="py-3 px-4 text-gray-700">${a.fecha}</td>
+                    <td class="py-3 px-4 text-gray-700">${a.usuario}</td>
+                    <td class="py-3 px-4 text-gray-700">${a.hoja}</td>
+                    <td class="py-3 px-4 text-gray-700">${a.campo}</td>
+                    <td class="py-3 px-4 text-gray-500">${a.anterior}</td>
+                    <td class="py-3 px-4 text-gray-900 font-medium">${a.nuevo}</td>
+                    <td class="py-3 px-4 text-gray-700">${a.motivo}</td>
+                </tr>
+            `).join('');
+        }
+
+        function populateSelects() {
+            const empresaSelects = ['contactoEmpresa', 'actividadEmpresa'];
+            empresaSelects.forEach(id => {
+                const select = document.getElementById(id);
+                if (select) {
+                    select.innerHTML = '<option value="">Seleccionar...</option>' + 
+                        currentData.empresas.map(e => `<option value="${e.id}">${e.nombre}</option>`).join('');
+                }
+            });
+
+            const contactoSelect = document.getElementById('actividadContacto');
+            if (contactoSelect) {
+                contactoSelect.innerHTML = '<option value="">Seleccionar...</option>' + 
+                    currentData.contactos.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+            }
+
+            const clienteSelect = document.getElementById('cotizacionCliente');
+            if (clienteSelect) {
+                clienteSelect.innerHTML = '<option value="">Seleccionar...</option>' + 
+                    currentData.empresas.map(e => `<option value="${e.nombre}">${e.nombre}</option>`).join('');
+            }
+
+            const filterAsesor = document.getElementById('filterAsesor');
+            if (filterAsesor) {
+                const asesores = [...new Set(currentData.contactos.map(c => c.asesor))];
+                filterAsesor.innerHTML = '<option value="">Todos los asesores</option>' + 
+                    asesores.map(a => `<option value="${a}">${a}</option>`).join('');
+            }
+
+            const filterUsuario = document.getElementById('filterUsuario');
+            if (filterUsuario) {
+                const usuarios = [...new Set(currentData.auditoria.map(a => a.usuario))];
+                filterUsuario.innerHTML = '<option value="">Todos los usuarios</option>' + 
+                    usuarios.map(u => `<option value="${u}">${u}</option>`).join('');
+            }
+        }
+
+        // ============================================
+        // CALENDAR
+        // ============================================
+        function setupCalendar() {
+            const calendarEl = document.getElementById('calendar');
+            if (calendarEl) {
+                calendar = new FullCalendar.Calendar(calendarEl, {
+                    initialView: 'dayGridMonth',
+                    locale: 'es',
+                    headerToolbar: {
+                        left: 'prev,next today',
+                        center: 'title',
+                        right: 'dayGridMonth,timeGridWeek,listWeek'
+                    },
+                    events: currentData.actividades.map(a => ({
+                        title: a.tipo + ': ' + a.descripcion,
+                        start: a.fecha,
+                        backgroundColor: a.estado === 'Completada' ? '#22c55e' : '#3b82f6'
+                    })),
+                    eventClick: function(info) {
+                        alert('Actividad: ' + info.event.title);
+                    }
+                });
+                calendar.render();
+            }
+        }
+
+        // ============================================
+        // NAVEGACIÓN
+        // ============================================
+        function showSection(sectionId) {
+            document.querySelectorAll('.section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(sectionId).classList.remove('hidden');
+            
+            if (window.innerWidth < 1024) {
+                document.getElementById('sidebar').classList.add('sidebar-hidden');
+            }
+
+            if (sectionId === 'actividades' && calendar) {
+                setTimeout(() => calendar.render(), 100);
+            }
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('sidebar-hidden');
+        }
+
+        // ============================================
+        // MODALES
+        // ============================================
+        function openModal(modalId) {
+            document.getElementById(modalId).classList.remove('hidden');
+            document.getElementById(modalId).classList.add('flex');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add('hidden');
+            document.getElementById(modalId).classList.remove('flex');
+        }
+
+        // ============================================
+        // FORMULARIOS
+        // ============================================
+        document.getElementById('empresaForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const id = document.getElementById('empresaId').value || 'EMP' + Date.now();
+            const empresa = {
+                id,
+                nombre: document.getElementById('empresaNombre').value,
+                rubro: document.getElementById('empresaRubro').value,
+                direccion: document.getElementById('empresaDireccion').value,
+                ciudad: document.getElementById('empresaCiudad').value,
+                estado: document.getElementById('empresaEstado').value,
+                email: document.getElementById('empresaEmail').value,
+                telefono: document.getElementById('empresaTelefono').value,
+                asesor: document.getElementById('empresaAsesor').value
+            };
+            
+            if (document.getElementById('empresaId').value) {
+                const index = currentData.empresas.findIndex(e => e.id === id);
+                currentData.empresas[index] = empresa;
+            } else {
+                currentData.empresas.push(empresa);
+            }
+            
+            closeModal('empresaModal');
+            renderEmpresas();
+            renderDashboard();
+            showToast('Empresa guardada exitosamente');
+            e.target.reset();
+            document.getElementById('empresaId').value = '';
+        });
+
+        document.getElementById('contactoForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const id = document.getElementById('contactoId').value || 'CON' + Date.now();
+            const contacto = {
+                id,
+                nombre: document.getElementById('contactoNombre').value,
+                cargo: document.getElementById('contactoCargo').value,
+                empresaId: document.getElementById('contactoEmpresa').value,
+                email: document.getElementById('contactoEmail').value,
+                telf1: document.getElementById('contactoTelf1').value,
+                telf2: document.getElementById('contactoTelf2').value,
+                telf3: document.getElementById('contactoTelf3').value,
+                asesor: document.getElementById('contactoAsesor').value
+            };
+            
+            if (document.getElementById('contactoId').value) {
+                const index = currentData.contactos.findIndex(c => c.id === id);
+                currentData.contactos[index] = contacto;
+            } else {
+                currentData.contactos.push(contacto);
+            }
+            
+            closeModal('contactoModal');
+            renderContactos();
+            renderDashboard();
+            showToast('Contacto guardado exitosamente');
+            e.target.reset();
+            document.getElementById('contactoId').value = '';
+        });
+
+        document.getElementById('cotizacionForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const id = document.getElementById('cotizacionId').value || 'COT' + Date.now();
+            const cotizacion = {
+                id,
+                fecha: document.getElementById('cotizacionFecha').value,
+                cliente: document.getElementById('cotizacionCliente').value,
+                cot: document.getElementById('cotizacionCot').value,
+                descripcion: document.getElementById('cotizacionDescripcion').value,
+                marca: document.getElementById('cotizacionMarca').value,
+                valor: parseFloat(document.getElementById('cotizacionValor').value),
+                margen: parseFloat(document.getElementById('cotizacionMargen').value) || 0,
+                estado: document.getElementById('cotizacionEstado').value,
+                prioridad: document.getElementById('cotizacionPrioridad').value,
+                origen: document.getElementById('cotizacionOrigen').value,
+                vendedor: document.getElementById('cotizacionVendedor').value,
+                observaciones: document.getElementById('cotizacionObservaciones').value
+            };
+            
+            if (document.getElementById('cotizacionId').value) {
+                const index = currentData.cotizaciones.findIndex(c => c.id === id);
+                const old = currentData.cotizaciones[index];
+                currentData.cotizaciones[index] = cotizacion;
+                if (old.estado !== cotizacion.estado) {
+                    openChangeReasonModal('cotizacion', id, 'Estado', old.estado, cotizacion.estado);
+                }
+            } else {
+                currentData.cotizaciones.push(cotizacion);
+            }
+            
+            closeModal('cotizacionModal');
+            renderCotizaciones();
+            renderDashboard();
+            showToast('Cotización guardada exitosamente');
+            e.target.reset();
+            document.getElementById('cotizacionId').value = '';
+        });
+
+        document.getElementById('actividadForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const id = 'ACT' + Date.now();
+            const actividad = {
+                id,
+                tipo: document.getElementById('actividadTipo').value,
+                empresaId: document.getElementById('actividadEmpresa').value,
+                contactoId: document.getElementById('actividadContacto').value,
+                descripcion: document.getElementById('actividadDescripcion').value,
+                fecha: document.getElementById('actividadFecha').value,
+                estado: 'Pendiente',
+                creadoPor: currentUser?.email || 'admin@crm.com'
+            };
+            
+            currentData.actividades.push(actividad);
+            closeModal('actividadModal');
+            renderActividades();
+            if (calendar) {
+                calendar.addEvent({
+                    title: actividad.tipo + ': ' + actividad.descripcion,
+                    start: actividad.fecha,
+                    backgroundColor: '#3b82f6'
+                });
+            }
+            showToast('Actividad creada exitosamente');
+            e.target.reset();
+        });
+
+        document.getElementById('changeReasonForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const reason = document.getElementById('changeReason').value;
+            if (pendingChange) {
+                logChange(pendingChange.hoja, pendingChange.id, pendingChange.campo, pendingChange.anterior, pendingChange.nuevo, reason);
+            }
+            closeModal('changeReasonModal');
+            showToast('Cambio registrado con auditoría');
+            e.target.reset();
+        });
+
+        function openChangeReasonModal(hoja, id, campo, anterior, nuevo) {
+            pendingChange = { hoja, id, campo, anterior, nuevo };
+            openModal('changeReasonModal');
+        }
+
+        function logChange(hoja, id, campo, anterior, nuevo, motivo) {
+            const audit = {
+                id: 'AUD' + Date.now(),
+                fecha: new Date().toLocaleString(),
+                usuario: currentUser?.email || 'admin@crm.com',
+                hoja,
+                campo,
+                anterior,
+                nuevo,
+                motivo
+            };
+            currentData.auditoria.unshift(audit);
+            renderAuditoria();
+        }
+
+        // ============================================
+        // FILTROS
+        // ============================================
+        function filterEmpresas() {
+            renderEmpresas();
+        }
+
+        function filterContactos() {
+            renderContactos();
+        }
+
+        function filterCotizaciones() {
+            renderCotizaciones();
+        }
+
+        function filterAuditoria() {
+            renderAuditoria();
+        }
+
+        // ============================================
+        // EDIT/DELETE
+        // ============================================
+        function editEmpresa(id) {
+            const empresa = currentData.empresas.find(e => e.id === id);
+            if (empresa) {
+                document.getElementById('empresaId').value = empresa.id;
+                document.getElementById('empresaNombre').value = empresa.nombre;
+                document.getElementById('empresaRubro').value = empresa.rubro;
+                document.getElementById('empresaDireccion').value = empresa.direccion;
+                document.getElementById('empresaCiudad').value = empresa.ciudad;
+                document.getElementById('empresaEstado').value = empresa.estado;
+                document.getElementById('empresaEmail').value = empresa.email;
+                document.getElementById('empresaTelefono').value = empresa.telefono;
+                document.getElementById('empresaAsesor').value = empresa.asesor;
+                openModal('empresaModal');
+            }
+        }
+
+        function deleteEmpresa(id) {
+            if (confirm('¿Está seguro de eliminar esta empresa?')) {
+                currentData.empresas = currentData.empresas.filter(e => e.id !== id);
+                renderEmpresas();
+                renderDashboard();
+                showToast('Empresa eliminada');
+            }
+        }
+
+        function editContacto(id) {
+            const contacto = currentData.contactos.find(c => c.id === id);
+            if (contacto) {
+                document.getElementById('contactoId').value = contacto.id;
+                document.getElementById('contactoNombre').value = contacto.nombre;
+                document.getElementById('contactoCargo').value = contacto.cargo;
+                document.getElementById('contactoEmpresa').value = contacto.empresaId;
+                document.getElementById('contactoEmail').value = contacto.email;
+                document.getElementById('contactoTelf1').value = contacto.telf1;
+                document.getElementById('contactoTelf2').value = contacto.telf2;
+                document.getElementById('contactoTelf3').value = contacto.telf3;
+                document.getElementById('contactoAsesor').value = contacto.asesor;
+                openModal('contactoModal');
+            }
+        }
+
+        function deleteContacto(id) {
+            if (confirm('¿Está seguro de eliminar este contacto?')) {
+                currentData.contactos = currentData.contactos.filter(c => c.id !== id);
+                renderContactos();
+                renderDashboard();
+                showToast('Contacto eliminado');
+            }
+        }
+
+        function editCotizacion(id) {
+            const cotizacion = currentData.cotizaciones.find(c => c.id === id);
+            if (cotizacion) {
+                document.getElementById('cotizacionId').value = cotizacion.id;
+                document.getElementById('cotizacionFecha').value = cotizacion.fecha;
+                document.getElementById('cotizacionCliente').value = cotizacion.cliente;
+                document.getElementById('cotizacionCot').value = cotizacion.cot;
+                document.getElementById('cotizacionDescripcion').value = cotizacion.descripcion;
+                document.getElementById('cotizacionMarca').value = cotizacion.marca;
+                document.getElementById('cotizacionValor').value = cotizacion.valor;
+                document.getElementById('cotizacionMargen').value = cotizacion.margen;
+                document.getElementById('cotizacionEstado').value = cotizacion.estado;
+                document.getElementById('cotizacionPrioridad').value = cotizacion.prioridad;
+                document.getElementById('cotizacionOrigen').value = cotizacion.origen;
+                document.getElementById('cotizacionVendedor').value = cotizacion.vendedor;
+                document.getElementById('cotizacionObservaciones').value = cotizacion.observaciones;
+                openModal('cotizacionModal');
+            }
+        }
+
+        function deleteCotizacion(id) {
+            if (confirm('¿Está seguro de eliminar esta cotización?')) {
+                currentData.cotizaciones = currentData.cotizaciones.filter(c => c.id !== id);
+                renderCotizaciones();
+                renderDashboard();
+                showToast('Cotización eliminada');
+            }
+        }
+
+        // ============================================
+        // UTILIDADES
+        // ============================================
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `fixed bottom-4 right-4 toast px-6 py-3 rounded-xl shadow-lg z-50 ${type === 'error' ? 'bg-red-600' : 'bg-gray-900'} text-white`;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        function showLoading(show) {
+            // Implement loading overlay if needed
+        }
+
+        document.querySelectorAll('.modal-overlay').forEach(modal => {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                }
+            });
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const savedUser = sessionStorage.getItem('currentUser');
+            if (savedUser) {
+                currentUser = JSON.parse(savedUser);
+                document.getElementById('loginScreen').classList.add('hidden');
+                document.getElementById('mainApp').classList.remove('hidden');
+                document.getElementById('userEmail').textContent = currentUser.email;
+                initializeApp();
+            }
+        });
+    </script>
+</body>
+</html>
+
